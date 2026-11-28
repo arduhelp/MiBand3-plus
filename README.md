@@ -10,17 +10,6 @@ Detailed Writeup on how to use this Library
 
 [I hacked MiBand 3, and here is how I did it Part II — Reverse Engineering to upload Firmware and Resources Over the Air](https://medium.com/@yogeshojha/i-hacked-miband-3-and-here-is-how-i-did-it-part-ii-reverse-engineering-to-upload-firmware-and-b28a05dfc308)
 
-# Video POCs
-
-
-## MI Band Pairing and Sending Calls
-
-[![POC](https://img.youtube.com/vi/W-18ATOgwmA/0.jpg)](https://www.youtube.com/watch?v=W-18ATOgwmA)
-
-## Uploading Firmware OTA
-
-[![POC](https://img.youtube.com/vi/mubNS-8hh0I/0.jpg)](https://www.youtube.com/watch?v=mubNS-8hh0I)
-
 # Run
 
 ### Install dependencies
@@ -31,7 +20,7 @@ Detailed Writeup on how to use this Library
 
 Turn on your Bluetooth
 
-Unpair you MiBand2 from current mobile apps
+Unpair you MiBand3 from current mobile apps
 
 Find out your MiBand3 MAC address
 
