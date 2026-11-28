@@ -3,11 +3,10 @@ import time
 import logging
 from datetime import datetime
 from Crypto.Cipher import AES
-from Queue import Queue, Empty
+from queue import Queue, Empty  # Змінено Queue на queue для Python 3
 from bluepy.btle import Peripheral, DefaultDelegate, ADDR_TYPE_RANDOM, BTLEException
 import crc16
 import os
-import struct
 
 from constants import UUIDS, AUTH_STATES, ALERT_TYPES, QUEUE_TYPES
 
@@ -43,13 +42,13 @@ class AuthenticationDelegate(DefaultDelegate):
             self.device.queue.put((QUEUE_TYPES.HEART, data))
         elif hnd == 0x38:
             # Not sure about this, need test
-            if len(data) == 20 and struct.unpack('b', data[0])[0] == 1:
+            if len(data) == 20 and struct.unpack('b', data[0:1])[0] == 1:
                 self.device.queue.put((QUEUE_TYPES.RAW_ACCEL, data))
             elif len(data) == 16:
                 self.device.queue.put((QUEUE_TYPES.RAW_HEART, data))
         else:
             self.device._log.error("Unhandled Response " + hex(hnd) + ": " +
-                                   str(data.encode("hex")) + " len:" + str(len(data)))
+                                   data.hex() + " len:" + str(len(data)))
 
 
 class MiBand3(Peripheral):
@@ -127,40 +126,39 @@ class MiBand3(Peripheral):
 
     # Parse helpers ###################################################################
 
-    def _parse_raw_accel(self, bytes):
+    def _parse_raw_accel(self, b_data):
         res = []
-        for i in xrange(3):
-            g = struct.unpack('hhh', bytes[2 + i * 6:8 + i * 6])
+        for i in range(3):  # Замінено xrange на range
+            g = struct.unpack('hhh', b_data[2 + i * 6:8 + i * 6])
             res.append({'x': g[0], 'y': g[1], 'wtf': g[2]})
         return res
 
-    def _parse_raw_heart(self, bytes):
-        res = struct.unpack('HHHHHHH', bytes[2:])
+    def _parse_raw_heart(self, b_data):
+        res = struct.unpack('HHHHHHH', b_data[2:])
         return res
 
-    def _parse_date(self, bytes):
-        year = struct.unpack('h', bytes[0:2])[0] if len(bytes) >= 2 else None
-        month = struct.unpack('b', bytes[2])[0] if len(bytes) >= 3 else None
-        day = struct.unpack('b', bytes[3])[0] if len(bytes) >= 4 else None
-        hours = struct.unpack('b', bytes[4])[0] if len(bytes) >= 5 else None
-        minutes = struct.unpack('b', bytes[5])[0] if len(bytes) >= 6 else None
-        seconds = struct.unpack('b', bytes[6])[0] if len(bytes) >= 7 else None
-        day_of_week = struct.unpack('b', bytes[7])[0] if len(bytes) >= 8 else None
-        fractions256 = struct.unpack('b', bytes[8])[0] if len(bytes) >= 9 else None
+    def _parse_date(self, b_data):
+        year = struct.unpack('h', b_data[0:2])[0] if len(b_data) >= 2 else None
+        month = struct.unpack('b', b_data[2:3])[0] if len(b_data) >= 3 else None
+        day = struct.unpack('b', b_data[3:4])[0] if len(b_data) >= 4 else None
+        hours = struct.unpack('b', b_data[4:5])[0] if len(b_data) >= 5 else None
+        minutes = struct.unpack('b', b_data[5:6])[0] if len(b_data) >= 6 else None
+        seconds = struct.unpack('b', b_data[6:7])[0] if len(b_data) >= 7 else None
+        day_of_week = struct.unpack('b', b_data[7:8])[0] if len(b_data) >= 8 else None
+        fractions256 = struct.unpack('b', b_data[8:9])[0] if len(b_data) >= 9 else None
 
         return {"date": datetime(*(year, month, day, hours, minutes, seconds)), "day_of_week": day_of_week, "fractions256": fractions256}
 
-    def _parse_battery_response(self, bytes):
-        level = struct.unpack('b', bytes[1])[0] if len(bytes) >= 2 else None
-        last_level = struct.unpack('b', bytes[19])[0] if len(bytes) >= 20 else None
-        status = 'normal' if struct.unpack('b', bytes[2])[0] == 0 else "charging"
-        datetime_last_charge = self._parse_date(bytes[11:18])
-        datetime_last_off = self._parse_date(bytes[3:10])
+    def _parse_battery_response(self, b_data):
+        level = struct.unpack('b', b_data[1:2])[0] if len(b_data) >= 2 else None
+        last_level = struct.unpack('b', b_data[19:20])[0] if len(b_data) >= 20 else None
+        status = 'normal' if struct.unpack('b', b_data[2:3])[0] == 0 else "charging"
+        datetime_last_charge = self._parse_date(b_data[11:18])
+        datetime_last_off = self._parse_date(b_data[3:10])
 
         res = {
             "status": status,
             "level": level,
-            "last_level": last_level,
             "last_level": last_level,
             "last_charge": datetime_last_charge,
             "last_off": datetime_last_off
@@ -248,7 +246,7 @@ class MiBand3(Peripheral):
 
     def set_encoding(self, encoding="en_US"):
         char = self.svc_1.getCharacteristics(UUIDS.CHARACTERISTIC_CONFIGURATION)[0]
-        packet = struct.pack('5s', encoding)
+        packet = struct.pack('5s', encoding.encode('utf-8'))
         packet = b'\x06\x17\x00' + packet
         return char.write(packet)
 
@@ -278,8 +276,7 @@ class MiBand3(Peripheral):
         steps = struct.unpack('h', a[1:3])[0] if len(a) >= 3 else None
         meters = struct.unpack('h', a[5:7])[0] if len(a) >= 7 else None
         fat_gramms = struct.unpack('h', a[2:4])[0] if len(a) >= 4 else None
-        # why only 1 byte??
-        callories = struct.unpack('b', a[9])[0] if len(a) >= 10 else None
+        callories = struct.unpack('b', a[9:10])[0] if len(a) >= 10 else None
         return {
             "steps": steps,
             "meters": meters,
@@ -294,53 +291,140 @@ class MiBand3(Peripheral):
 
     def send_custom_alert(self, type):
         if type == 5:
-            base_value = '\x05\x01'
+            base_value = b'\x05\x01'
         elif type == 4:
-            base_value = '\x04\x01'
+            base_value = b'\x04\x01'
         elif type == 3:
-                base_value = '\x03\x01'
-        phone = raw_input('Sender Name or Caller ID')
+            base_value = b'\x03\x01'
+        else:
+            base_value = b'\x05\x01' # Fallback
+            
+        phone = input('Sender Name or Caller ID: ')
         svc = self.getServiceByUUID(UUIDS.SERVICE_ALERT_NOTIFICATION)
         char = svc.getCharacteristics(UUIDS.CHARACTERISTIC_CUSTOM_ALERT)[0]
-        char.write(base_value+phone, withResponse=True)
+        char.write(base_value + phone.encode('utf-8'), withResponse=True)
 
     def change_date(self):
         print('Change date and time')
         svc = self.getServiceByUUID(UUIDS.SERVICE_MIBAND1)
         char = svc.getCharacteristics(UUIDS.CHARACTERISTIC_CURRENT_TIME)[0]
-        # date = raw_input('Enter the date in dd-mm-yyyy format\n')
-        # time = raw_input('Enter the time in HH:MM:SS format\n')
-        #
-        # day = int(date[:2])
-        # month = int(date[3:5])
-        # year = int(date[6:10])
-        # fraction = year / 256
-        # rem = year % 256
-        #
-        # hour = int(time[:2])
-        # minute = int(time[3:5])
-        # seconds =  int(time[6:])
-        #
-        # write_val =  format(rem, '#04x') + format(fraction, '#04x') + format(month, '#04x') + format(day, '#04x') + format(hour, '#04x') + format(minute, '#04x') + format(seconds, '#04x') + format(5, '#04x') + format(0, '#04x') + format(0, '#04x') +'0x16'
-        # write_val = write_val.replace('0x', '\\x')
-        # print(write_val)
-        char.write('\xe2\x07\x01\x1e\x00\x00\x00\x00\x00\x00\x16', withResponse=True)
-        raw_input('Date Changed, press any key to continue')
+        char.write(b'\xe2\x07\x01\x1e\x00\x00\x00\x00\x00\x00\x16', withResponse=True)
+        input('Date Changed, press any key to continue')
+
+    def set_current_time(self):
+        """Встановлює на браслеті поточний час комп'ютера"""
+        print('Setting system time to band...')
+        now = datetime.now()
+        
+        # Формат пакета (11 байтів):
+        # 0-1: Рік (малий ендіан, 2 байти)
+        # 2: Місяць (1-12)
+        # 3: День (1-31)[cite: 2]
+        # 4: Година (0-23)[cite: 2]
+        # 5: Хвилини (0-59)[cite: 2]
+        # 6: Секунди (0-59)[cite: 2]
+        # 7: День тижня (1=Понеділок, 7=Неділя)[cite: 2]
+        # 8: Fractions (1/256 секунди, зазвичай 0)[cite: 2]
+        # 9: Reason (зазвичай 1 або 0)[cite: 2]
+        # 10: Додатковий байт (у вашому прикладі це \x16)
+        
+        year_bytes = struct.pack('<H', now.year)
+        dow = now.isoweekday() # Python повертає 1-7
+        
+        # Складаємо 11 байтів точно за структурою Mi Band 3[cite: 2]
+        packet = year_bytes + bytes([
+            now.month, 
+            now.day, 
+            now.hour, 
+            now.minute, 
+            now.second, 
+            dow, 
+            0, # fractions256
+            1, # reason
+            0x16 # останній контрольний байт з вашого робочого прикладу
+        ])
+        
+        # Використовуємо сервіс MIBAND1 (0xfee0) та характеристику CURRENT_TIME
+        svc = self.getServiceByUUID(UUIDS.SERVICE_MIBAND1)
+        char = svc.getCharacteristics(UUIDS.CHARACTERISTIC_CURRENT_TIME)[0]
+        
+        char.write(packet, withResponse=True)
+        print(f"Time updated to: {now.strftime('%Y-%m-%d %H:%M:%S')}")
+
+    def send_text_notification(self, title, message):
+        """Надсилає повідомлення з заголовком та текстом"""
+        # Тип 0x01 для повідомлення (може змінюватись залежно від прошивки)
+        # Формат для Mi Band 3 часто: \x01\x01 + заголовок + \x00 + текст
+        svc = self.getServiceByUUID(UUIDS.SERVICE_ALERT_NOTIFICATION)
+        char = svc.getCharacteristics(UUIDS.CHARACTERISTIC_CUSTOM_ALERT)[0]
+        
+        # Об'єднуємо заголовок і тіло через нульовий байт
+        full_msg = f"{title}\x00{message}"
+        # Використовуємо префікс \x01\x01 для тексту
+        char.write(b'\x01\x01' + full_msg.encode('utf-8'), withResponse=True)
+        print("Notification sent!")
+
+    def send_weather(self, city_name, temp, condition_code):
+        """
+        Надсилає прогноз погоди. Виправлено структуру пакетів для Mi Band 3.
+        """
+        # 1. Обов'язково оновлюємо час перед погодою, щоб уникнути помилки "Open app"
+        # Використовуємо існуючий метод зміні дати
+        print("Syncing time before weather...")
+        self.change_date() 
+        
+        try:
+            # Характеристика погоди в сервісі fee0 (svc_1)[cite: 1, 3]
+            char = self.svc_1.getCharacteristics("0000000e-0000-3512-2118-0009af100700")[0]
+        except Exception as e:
+            print(f"Error: {e}")
+            return
+
+        # ПАКЕТ 1: Локація (0x10)
+        # Формат: 0x10 + назва міста в UTF-8
+        city_bytes = city_name.encode('utf-8')
+        location_packet = b'\x10' + city_bytes[:18]
+        char.write(location_packet, withResponse=True)
+        time.sleep(0.2)
+
+        # ПАКЕТ 2: Прогноз (0x20) - Має бути рівно 25 байтів[cite: 2]
+        # Байт 0: 0x20 (команда)
+        # Байт 1: Поточна температура (signed char)
+        # Байт 2: Код іконки зараз
+        forecast = struct.pack('<bbb', 0x20, temp, condition_code)
+
+        # Додаємо прогноз на 5 днів (по 3 байти на день: Max, Min, Icon)
+        # Важливо: порядок для MB3 зазвичай саме Max, Min, Icon
+        for i in range(5):
+            # Прогноз: Макс_темп, Мін_темп, Код_іконки
+            forecast += struct.pack('<bbb', temp + i + 1, temp - i - 1, condition_code)
+
+        # Добиваємо пакет до 25 байтів порожніми значеннями (0xff або 0x00)[cite: 2]
+        if len(forecast) < 25:
+            forecast = forecast.ljust(25, b'\xff')
+        else:
+            forecast = forecast[:25]
+
+        print(f"Sending data packet (len {len(forecast)}): {forecast.hex()}")
+        char.write(forecast, withResponse=True)
+        print("Weather sync complete. Swipe to weather screen on Band.")
+
     def dfuUpdate(self, fileName):
         print('Update Firmware/Resource')
         svc = self.getServiceByUUID(UUIDS.SERVICE_DFU_FIRMWARE)
         char = svc.getCharacteristics(UUIDS.CHARACTERISTIC_DFU_FIRMWARE)[0]
         extension = os.path.splitext(fileName)[1][1:]
         fileSize = os.path.getsize(fileName)
+        
         # calculating crc checksum of firmware
-        #crc16
         crc = 0xFFFF
-        with open(fileName) as f:
+        with open(fileName, 'rb') as f: # Відкрито у бінарному режимі
             while True:
                 c = f.read(1)
                 if not c:
                     break
-                cInt = int(c.encode('hex'), 16) #converting hex to int
+                cInt = c[0] # В Python 3 це вже int
+                
                 # now calculate crc
                 crc = ((crc >> 8) | (crc << 8)) & 0xFFFF
                 crc ^= (cInt & 0xff)
@@ -349,33 +433,40 @@ class MiBand3(Peripheral):
                 crc ^= ((crc & 0xFF) << 5) & 0xFFFFFF
         crc &= 0xFFFF
         print('CRC Value is-->', crc)
-        raw_input('Press Enter to Continue')
+        input('Press Enter to Continue')
+        
         if extension.lower() == "res":
-            # file size hex value is
-            char.write('\x01'+ struct.pack("<i", fileSize)[:-1] +'\x02', withResponse=True)
+            char.write(b'\x01'+ struct.pack("<i", fileSize)[:-1] + b'\x02', withResponse=True)
         elif extension.lower() == "fw":
-            char.write('\x01' + struct.pack("<i", fileSize)[:-1], withResponse=True)
-        char.write("\x03", withResponse=True)
+            char.write(b'\x01' + struct.pack("<i", fileSize)[:-1], withResponse=True)
+            
+        char.write(b"\x03", withResponse=True)
         char1 = svc.getCharacteristics(UUIDS.CHARACTERISTIC_DFU_FIRMWARE_WRITE)[0]
-        with open(fileName) as f:
+        
+        with open(fileName, 'rb') as f: # Бінарний режим
           while True:
-            c = f.read(20) #takes 20 bytes :D
+            c = f.read(20) #takes 20 bytes
             if not c:
-              print "Update Over"
+              print("Update Over")
               break
-            print('Writing Resource', c.encode('hex'))
+            print('Writing Resource', c.hex())
             char1.write(c)
+            
         # after update is done send these values
         char.write(b'\x00', withResponse=True)
         self.waitForNotifications(0.5)
         print('CheckSum is --> ', hex(crc & 0xFF), hex((crc >> 8) & 0xFF))
-        checkSum = b'\x04' + chr(crc & 0xFF) + chr((crc >> 8) & 0xFF)
+        
+        # У Python 3 збираємо байти без chr()
+        checkSum = b'\x04' + bytes([crc & 0xFF, (crc >> 8) & 0xFF])
         char.write(checkSum, withResponse=True)
+        
         if extension.lower() == "fw":
             self.waitForNotifications(0.5)
-            char.write('\x05', withResponse=True)
+            char.write(b'\x05', withResponse=True)
         print('Update Complete')
-        raw_input('Press Enter to Continue')
+        input('Press Enter to Continue')
+
     def start_raw_data_realtime(self, heart_measure_callback=None, heart_raw_callback=None, accel_raw_callback=None):
             char_m = self.svc_heart.getCharacteristics(UUIDS.CHARACTERISTIC_HEART_RATE_MEASURE)[0]
             char_d = char_m.getDescriptors(forUUID=UUIDS.NOTIFICATION_DESCRIPTOR)[0]
@@ -390,24 +481,16 @@ class MiBand3(Peripheral):
 
             char_sensor = self.svc_1.getCharacteristics(UUIDS.CHARACTERISTIC_SENSOR)[0]
 
-            # stop heart monitor continues & manual
             char_ctrl.write(b'\x15\x02\x00', True)
             char_ctrl.write(b'\x15\x01\x00', True)
-            # WTF
-            # char_sens_d1.write(b'\x01\x00', True)
-            # enabling accelerometer & heart monitor raw data notifications
             char_sensor.write(b'\x01\x03\x19')
-            # IMO: enablee heart monitor notifications
             char_d.write(b'\x01\x00', True)
-            # start hear monitor continues
             char_ctrl.write(b'\x15\x01\x01', True)
-            # WTF
             char_sensor.write(b'\x02')
             t = time.time()
             while True:
                 self.waitForNotifications(0.5)
                 self._parse_queue()
-                # send ping request every 12 sec
                 if (time.time() - t) >= 12:
                     char_ctrl.write(b'\x16', True)
                     t = time.time()
@@ -422,14 +505,10 @@ class MiBand3(Peripheral):
 
             char_sensor2 = self.svc_1.getCharacteristics(UUIDS.CHARACTERISTIC_SENSOR)[0]
 
-            # stop heart monitor continues
             char_ctrl.write(b'\x15\x01\x00', True)
             char_ctrl.write(b'\x15\x01\x00', True)
-            # IMO: stop heart monitor notifications
             char_d.write(b'\x00\x00', True)
-            # WTF
             char_sensor2.write(b'\x03')
-            # IMO: stop notifications from sensors
             char_sens_d1.write(b'\x00\x00', True)
 
             self.heart_measure_callback = None
@@ -441,11 +520,11 @@ class MiBand3(Peripheral):
             self.waitForNotifications(0.1)
             print("Trigger activity communication")
             year = struct.pack("<H", start_timestamp.year)
-            month = struct.pack("<H", start_timestamp.month)[0]
-            day = struct.pack("<H", start_timestamp.day)[0]
-            hour = struct.pack("<H", start_timestamp.hour)[0]
-            minute = struct.pack("<H", start_timestamp.minute)[0]
-            ts = year + month + day + hour + minute
+            
+            # В Python 3 struct.pack повертає bytes, об'єднуємо все в один масив байтів
+            time_bytes = struct.pack("<BBBB", start_timestamp.month, start_timestamp.day, start_timestamp.hour, start_timestamp.minute)
+            ts = year + time_bytes
+            
             trigger = b'\x01\x01' + ts + b'\x00\x08'
             self._char_fetch.write(trigger, False)
             self.active = True
