@@ -1,19 +1,13 @@
-___all__ = ['UUIDS']
-
+__all__ = ['UUIDS', 'AUTH_STATES', 'ALERT_TYPES', 'QUEUE_TYPES']
 
 class Immutable(type):
-
-    def __call__(*args):
+    def __call__(cls, *args, **kwargs):
         raise Exception("You can't create instance of immutable object")
 
-    def __setattr__(*args):
+    def __setattr__(cls, name, value):
         raise Exception("You can't modify immutable object")
 
-
-class UUIDS(object):
-
-    __metaclass__ = Immutable
-
+class UUIDS(object, metaclass=Immutable):
     BASE = "0000%s-0000-1000-8000-00805f9b34fb"
 
     SERVICE_MIBAND1 = BASE % 'fee0'
@@ -39,6 +33,7 @@ class UUIDS(object):
     CHARACTERISTIC_HRDW_REVISION = 0x2a27
     CHARACTERISTIC_CONFIGURATION = "00000003-0000-3512-2118-0009af100700"
     CHARACTERISTIC_DEVICEEVENT = "00000010-0000-3512-2118-0009af100700"
+    CHARACTERISTIC_WEATHER = "0000000e-0000-3512-2118-0009af100700"
 
     CHARACTERISTIC_CURRENT_TIME = BASE % '2A2B'
     CHARACTERISTIC_AGE = BASE % '2A80'
@@ -51,29 +46,19 @@ class UUIDS(object):
     CHARACTERISTIC_DFU_FIRMWARE = "00001531-0000-3512-2118-0009af100700"
     CHARACTERISTIC_DFU_FIRMWARE_WRITE = "00001532-0000-3512-2118-0009af100700"
 
-class AUTH_STATES(object):
-
-    __metaclass__ = Immutable
-
+class AUTH_STATES(object, metaclass=Immutable):
     AUTH_OK = "Auth ok"
     AUTH_FAILED = "Auth failed"
     ENCRIPTION_KEY_FAILED = "Encryption key auth fail, sending new key"
     KEY_SENDING_FAILED = "Key sending failed"
     REQUEST_RN_ERROR = "Something went wrong when requesting the random number"
 
+class ALERT_TYPES(object, metaclass=Immutable):
+    NONE = b'\x00'
+    MESSAGE = b'\x01'
+    PHONE = b'\x02'
 
-class ALERT_TYPES(object):
-
-    __metaclass__ = Immutable
-
-    NONE = '\x00'
-    MESSAGE = '\x01'
-    PHONE = '\x02'
-
-class QUEUE_TYPES(object):
-
-    __metaclass__ = Immutable
-
+class QUEUE_TYPES(object, metaclass=Immutable):
     HEART = 'heart'
     RAW_ACCEL = 'raw_accel'
     RAW_HEART = 'raw_heart'
